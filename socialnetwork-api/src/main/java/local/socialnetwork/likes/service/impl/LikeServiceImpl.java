@@ -10,9 +10,9 @@ import local.socialnetwork.likes.service.LikeService;
 
 import local.socialnetwork.posts.dto.http.response.PostResponse;
 
-import local.socialnetwork.posts.repository.PostRepository;
+import local.socialnetwork.posts.service.PostService;
 
-import local.socialnetwork.profiles.service.UserProfileService;
+import local.socialnetwork.profiles.service.AuthorService;
 
 import local.socialnetwork.shared.dto.response.AuthorSummary;
 
@@ -50,8 +50,8 @@ import java.util.stream.Collectors;
 public class LikeServiceImpl implements LikeService {
 
     private final LikeRepository likeRepository;
-    private final PostRepository postRepository;
-    private final UserProfileService userProfileService;
+    private final PostService postService;
+    private final AuthorService authorService;
 
     /**
      * {@inheritDoc}
@@ -88,7 +88,7 @@ public class LikeServiceImpl implements LikeService {
         requirePostExists(postId);
         var page = likeRepository.findByPostIdOrderByCreatedAtDesc(postId, Pages.withoutClientSort(pageable));
         var authorIds = page.getContent().stream().map(like -> like.getAuthor().getId()).distinct().toList();
-        var authorsById = userProfileService.getAuthorSummaries(authorIds);
+        var authorsById = authorService.getAuthorSummaries(authorIds);
         return page.map(like -> LikeResponse.from(like, AuthorSummary.require(authorsById, like.getAuthor().getId())));
     }
 
@@ -145,7 +145,7 @@ public class LikeServiceImpl implements LikeService {
     }
 
     private void requirePostExists(UUID postId) {
-        if (!postRepository.existsById(postId)) {
+        if (!postService.existsById(postId)) {
             throw new PostNotFoundException("Post not found for id: " + postId);
         }
     }

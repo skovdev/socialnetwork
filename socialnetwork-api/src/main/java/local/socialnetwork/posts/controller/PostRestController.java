@@ -14,8 +14,6 @@ import jakarta.validation.Valid;
 
 import local.socialnetwork.core.config.security.principal.UserPrincipal;
 
-import local.socialnetwork.likes.service.LikeService;
-
 import local.socialnetwork.shared.dto.response.ApiResponseDto;
 
 import local.socialnetwork.shared.dto.response.SliceResponse;
@@ -28,6 +26,7 @@ import local.socialnetwork.posts.dto.http.response.PostResponse;
 import local.socialnetwork.posts.dto.http.response.GeneratedPostContentResponse;
 
 import local.socialnetwork.posts.service.PostService;
+import local.socialnetwork.posts.service.PostViewService;
 import local.socialnetwork.posts.service.PostContentGenerationService;
 
 import local.socialnetwork.shared.constant.VersionApi;
@@ -63,7 +62,7 @@ import java.util.UUID;
 public class PostRestController {
 
     private final PostService postService;
-    private final LikeService likeService;
+    private final PostViewService postViewService;
     private final PostContentGenerationService postContentGenerationService;
 
     /**
@@ -95,7 +94,7 @@ public class PostRestController {
     public ApiResponseDto<SliceResponse<PostResponse>> getFeed(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal, Pageable pageable) {
         return ApiResponseDto.buildSuccessResponse(
-                SliceResponse.from(likeService.decorate(postService.getFeed(pageable), principal.getId())));
+                SliceResponse.from(postViewService.getFeed(principal.getId(), pageable)));
     }
 
     /**
@@ -112,7 +111,7 @@ public class PostRestController {
     public ApiResponseDto<SliceResponse<PostResponse>> getFollowingFeed(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal, Pageable pageable) {
         return ApiResponseDto.buildSuccessResponse(
-                SliceResponse.from(likeService.decorate(postService.getFollowingFeed(principal.getId(), pageable), principal.getId())));
+                SliceResponse.from(postViewService.getFollowingFeed(principal.getId(), pageable)));
     }
 
     /**
@@ -127,7 +126,7 @@ public class PostRestController {
     @GetMapping("/{id}")
     public ApiResponseDto<PostResponse> getPost(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
-        var post = likeService.decorate(postService.getPost(id), principal.getId());
+        var post = postViewService.getPost(id, principal.getId());
         return ApiResponseDto.buildSuccessResponse(post);
     }
 
@@ -147,7 +146,7 @@ public class PostRestController {
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable("id") UUID id,
             @Parameter(description = "Post content") @RequestBody @Valid UpdatePostRequestDto request) {
-        var post = likeService.decorate(postService.updatePost(principal.getId(), id, request), principal.getId());
+        var post = postViewService.updatePost(principal.getId(), id, request);
         return ApiResponseDto.buildSuccessResponse(post);
     }
 

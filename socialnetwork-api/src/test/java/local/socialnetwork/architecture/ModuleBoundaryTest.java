@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.ArrayList;
 
+import java.util.function.Function;
+
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
@@ -21,11 +23,13 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Documents and enforces the intended module boundaries between features
  * (auth, profiles, posts, comments, likes) and infrastructure packages (core, shared).
  * <p>
- * Note: {@code onlyBeAccessed()} only catches calls to members declared directly on a
- * matched class. Calls to inherited members (e.g. {@code CrudRepository} methods like
- * {@code findById}, or getters inherited from {@code AbstractBaseModel}) resolve to the
- * declaring superclass and are not attributed to the feature package, so this rule does
- * not catch every cross-feature repository/entity access.
+ * Repositories are checked with a dependency rule: any use of another feature's repository fails,
+ * including calls to inherited {@code CrudRepository} methods such as {@code findById}. Use the
+ * owning feature's service instead.
+ * <p>
+ * Entities are checked with {@code onlyBeAccessed()}, which is looser on purpose: features hold JPA
+ * associations to each other's entities (e.g. {@code Comment.post}). It only catches calls to members
+ * declared directly on the entity, not inherited ones such as {@code getId()} from {@code AbstractBaseModel}.
  */
 class ModuleBoundaryTest {
 
@@ -39,27 +43,19 @@ class ModuleBoundaryTest {
     }
 
     @Test
-    void featuresDoNotAccessOtherFeaturesEntitiesOrRepositoriesDirectly() {
+    void featuresDoNotUseOtherFeaturesRepositories() {
         JavaClasses classes = importProductionClasses();
-        List<String> violations = new ArrayList<>();
+        checkPerFeature(classes, feature -> noClasses()
+                .that().resideOutsideOfPackage(BASE_PACKAGE + "." + feature + "..")
+                .should().dependOnClassesThat().resideInAPackage(BASE_PACKAGE + "." + feature + ".repository.."));
+    }
 
-        for (String feature : FEATURES) {
-            ArchRule rule = classes()
-                    .that().resideInAnyPackage(
-                            BASE_PACKAGE + "." + feature + ".entity..",
-                            BASE_PACKAGE + "." + feature + ".repository..")
-                    .should().onlyBeAccessed().byAnyPackage(BASE_PACKAGE + "." + feature + "..");
-
-            try {
-                rule.check(classes);
-            } catch (AssertionError e) {
-                violations.add("Feature [" + feature + "]:" + System.lineSeparator() + e.getMessage());
-            }
-        }
-
-        if (!violations.isEmpty()) {
-            fail(String.join(System.lineSeparator() + System.lineSeparator(), violations));
-        }
+    @Test
+    void featuresDoNotAccessOtherFeaturesEntitiesDirectly() {
+        JavaClasses classes = importProductionClasses();
+        checkPerFeature(classes, feature -> classes()
+                .that().resideInAPackage(BASE_PACKAGE + "." + feature + ".entity..")
+                .should().onlyBeAccessed().byAnyPackage(BASE_PACKAGE + "." + feature + ".."));
     }
 
     @Test
@@ -77,5 +73,19 @@ class ModuleBoundaryTest {
                         BASE_PACKAGE + ".follows..");
 
         rule.check(classes);
+    }
+
+    private static void checkPerFeature(JavaClasses classes, Function<String, ArchRule> ruleForFeature) {
+        List<String> violations = new ArrayList<>();
+        for (String feature : FEATURES) {
+            try {
+                ruleForFeature.apply(feature).check(classes);
+            } catch (AssertionError e) {
+                violations.add("Feature [" + feature + "]:" + System.lineSeparator() + e.getMessage());
+            }
+        }
+        if (!violations.isEmpty()) {
+            fail(String.join(System.lineSeparator() + System.lineSeparator(), violations));
+        }
     }
 }

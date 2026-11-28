@@ -15,7 +15,7 @@ import local.socialnetwork.follows.service.FollowService;
 
 import local.socialnetwork.profiles.dto.AuthorProfile;
 
-import local.socialnetwork.profiles.service.UserProfileService;
+import local.socialnetwork.profiles.service.AuthorService;
 
 import local.socialnetwork.shared.dto.response.AuthorSummary;
 
@@ -51,7 +51,7 @@ import java.util.function.Function;
 public class FollowServiceImpl implements FollowService {
 
     private final FollowRepository followRepository;
-    private final UserProfileService userProfileService;
+    private final AuthorService authorService;
 
     /**
      * {@inheritDoc}
@@ -134,7 +134,7 @@ public class FollowServiceImpl implements FollowService {
      * {@inheritDoc}
      */
     private AuthorProfile resolveTargetOrThrow(String username) {
-        return userProfileService.findAuthorByUsername(username)
+        return authorService.findAuthorByUsername(username)
                 .orElseThrow(() -> new UserNotFoundException("User '" + username + "' not found"));
     }
 
@@ -150,7 +150,7 @@ public class FollowServiceImpl implements FollowService {
         if (rowUserIds.isEmpty()) {
             return page.map(follow -> FollowUserResponse.from(follow, null, false));
         }
-        var authorsById = userProfileService.getAuthorSummaries(rowUserIds);
+        var authorsById = authorService.getAuthorSummaries(rowUserIds);
         var alreadyFollowed = new HashSet<>(followRepository.findFollowedIdsByFollowerIdAndFollowedIdIn(viewerId, rowUserIds));
         return page.map(follow -> {
             var rowUserId = rowUser.apply(follow).getId();

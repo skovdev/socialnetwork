@@ -5,6 +5,8 @@ import local.socialnetwork.posts.dto.http.request.UpdatePostRequestDto;
 
 import local.socialnetwork.posts.dto.http.response.PostResponse;
 
+import local.socialnetwork.posts.entity.Post;
+
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Pageable;
 
@@ -26,6 +28,19 @@ public interface PostService {
      * @throws local.socialnetwork.shared.exception.PostNotFoundException if no post exists with the given ID
      */
     PostResponse getPost(UUID postId);
+
+    /**
+     * Returns whether a post with the given ID exists.
+     */
+    boolean existsById(UUID postId);
+
+    /**
+     * Returns the post entity with the given ID, for other features that link records to a post
+     * (e.g. comments).
+     *
+     * @throws local.socialnetwork.shared.exception.PostNotFoundException if no post exists with the given ID
+     */
+    Post getPostEntity(UUID postId);
 
     /**
      * Returns a page of posts ordered from newest to oldest.
