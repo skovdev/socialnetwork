@@ -11,7 +11,7 @@ import local.socialnetwork.follows.service.impl.FollowServiceImpl;
 
 import local.socialnetwork.profiles.dto.AuthorProfile;
 
-import local.socialnetwork.profiles.service.UserProfileService;
+import local.socialnetwork.profiles.service.AuthorService;
 
 import local.socialnetwork.shared.dto.response.AuthorSummary;
 
@@ -54,7 +54,7 @@ class FollowServiceImplTest {
     private FollowRepository followRepository;
 
     @Mock
-    private UserProfileService userProfileService;
+    private AuthorService authorService;
 
     @InjectMocks
     private FollowServiceImpl followService;
@@ -74,7 +74,7 @@ class FollowServiceImplTest {
         var followerId = UUID.randomUUID();
         var targetId = UUID.randomUUID();
 
-        when(userProfileService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
+        when(authorService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
         when(followRepository.insertIfAbsent(any(), eq(followerId), eq(targetId), any())).thenReturn(1);
         when(followRepository.existsByFollowerIdAndFollowedId(followerId, targetId)).thenReturn(true);
         when(followRepository.countByFollowedId(targetId)).thenReturn(1L);
@@ -91,7 +91,7 @@ class FollowServiceImplTest {
         var followerId = UUID.randomUUID();
         var targetId = UUID.randomUUID();
 
-        when(userProfileService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
+        when(authorService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
         when(followRepository.insertIfAbsent(any(), eq(followerId), eq(targetId), any())).thenReturn(0);
         when(followRepository.existsByFollowerIdAndFollowedId(followerId, targetId)).thenReturn(true);
         when(followRepository.countByFollowedId(targetId)).thenReturn(1L);
@@ -106,7 +106,7 @@ class FollowServiceImplTest {
     @Test
     void follow_self_throwsSelfFollowException() {
         var userId = UUID.randomUUID();
-        when(userProfileService.findAuthorByUsername("me")).thenReturn(Optional.of(authorProfile(userId, "me")));
+        when(authorService.findAuthorByUsername("me")).thenReturn(Optional.of(authorProfile(userId, "me")));
 
         assertThatThrownBy(() -> followService.follow(userId, "me"))
                 .isInstanceOf(SelfFollowException.class);
@@ -114,7 +114,7 @@ class FollowServiceImplTest {
 
     @Test
     void follow_targetUsernameNotFound_throwsUserNotFoundException() {
-        when(userProfileService.findAuthorByUsername("nobody")).thenReturn(Optional.empty());
+        when(authorService.findAuthorByUsername("nobody")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> followService.follow(UUID.randomUUID(), "nobody"))
                 .isInstanceOf(UserNotFoundException.class);
@@ -125,7 +125,7 @@ class FollowServiceImplTest {
         var followerId = UUID.randomUUID();
         var targetId = UUID.randomUUID();
 
-        when(userProfileService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
+        when(authorService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
         when(followRepository.countByFollowedId(targetId)).thenReturn(0L);
         when(followRepository.countByFollowerId(targetId)).thenReturn(0L);
         when(followRepository.existsByFollowerIdAndFollowedId(followerId, targetId)).thenReturn(false);
@@ -141,7 +141,7 @@ class FollowServiceImplTest {
         var followerId = UUID.randomUUID();
         var targetId = UUID.randomUUID();
 
-        when(userProfileService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
+        when(authorService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
         when(followRepository.countByFollowedId(targetId)).thenReturn(0L);
         when(followRepository.countByFollowerId(targetId)).thenReturn(0L);
         when(followRepository.existsByFollowerIdAndFollowedId(followerId, targetId)).thenReturn(false);
@@ -156,7 +156,7 @@ class FollowServiceImplTest {
     void getSummary_returnsCountsAndFollowedFlag() {
         var targetId = UUID.randomUUID();
         var viewerId = UUID.randomUUID();
-        when(userProfileService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
+        when(authorService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
         when(followRepository.countByFollowedId(targetId)).thenReturn(5L);
         when(followRepository.countByFollowerId(targetId)).thenReturn(2L);
         when(followRepository.existsByFollowerIdAndFollowedId(viewerId, targetId)).thenReturn(true);
@@ -191,11 +191,11 @@ class FollowServiceImplTest {
         follow.setFollower(authUserWithId(followerId));
         follow.setFollowed(authUserWithId(targetId));
 
-        when(userProfileService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
+        when(authorService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
         when(followRepository.findByFollowedIdOrderByCreatedAtDesc(eq(targetId), any()))
                 .thenReturn(new PageImpl<>(List.of(follow)));
         var summary = new AuthorSummary("follower", "Follower Name", null);
-        when(userProfileService.getAuthorSummaries(List.of(followerId))).thenReturn(Map.of(followerId, summary));
+        when(authorService.getAuthorSummaries(List.of(followerId))).thenReturn(Map.of(followerId, summary));
         when(followRepository.findFollowedIdsByFollowerIdAndFollowedIdIn(viewerId, List.of(followerId)))
                 .thenReturn(List.of(followerId));
 
@@ -214,11 +214,11 @@ class FollowServiceImplTest {
         follow.setFollower(authUserWithId(targetId));
         follow.setFollowed(authUserWithId(followedId));
 
-        when(userProfileService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
+        when(authorService.findAuthorByUsername("target")).thenReturn(Optional.of(authorProfile(targetId, "target")));
         when(followRepository.findByFollowerIdOrderByCreatedAtDesc(eq(targetId), any()))
                 .thenReturn(new PageImpl<>(List.of(follow)));
         var summary = new AuthorSummary("followed", "Followed Name", null);
-        when(userProfileService.getAuthorSummaries(List.of(followedId))).thenReturn(Map.of(followedId, summary));
+        when(authorService.getAuthorSummaries(List.of(followedId))).thenReturn(Map.of(followedId, summary));
         when(followRepository.findFollowedIdsByFollowerIdAndFollowedIdIn(viewerId, List.of(followedId)))
                 .thenReturn(List.of());
 
