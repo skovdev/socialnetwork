@@ -13,7 +13,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 
 import local.socialnetwork.auth.dto.http.request.LoginRequest;
 import local.socialnetwork.auth.dto.http.request.VerifyRequest;
@@ -46,10 +45,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -88,7 +85,10 @@ public class AuthUserRestController {
     }
 
     /**
-     * Verifies the user's email address using the token delivered via email.
+     * Verifies the user's email address using the token delivered via email. A POST rather than a GET
+     * because it changes state: email scanners and link previews follow GET links automatically and
+     * would otherwise use up the single-use token before the user clicks it. The emailed link opens
+     * the frontend's /verify page, which submits the token here.
      */
     @Operation(summary = "Verify email address")
     @ApiResponses({
@@ -97,9 +97,9 @@ public class AuthUserRestController {
             @ApiResponse(responseCode = "404", description = "Token not found"),
             @ApiResponse(responseCode = "410", description = "Token expired or already used")
     })
-    @GetMapping("/verify")
-    public ApiResponseDto<Void> verify(@NotBlank @RequestParam("token") String token) {
-        registrationService.verify(new VerifyRequest(token));
+    @PostMapping(value = "/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponseDto<Void> verify(@RequestBody @Valid VerifyRequest request) {
+        registrationService.verify(request);
         return ApiResponseDto.buildSuccessResponse(null);
     }
 

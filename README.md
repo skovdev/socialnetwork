@@ -53,7 +53,7 @@ Base path: `/api/v1`
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `POST` | `/auth/register` | Public | Register a new account — sends a verification email |
-| `GET` | `/auth/verify` | Public | Verify email via `?token=<token>` |
+| `POST` | `/auth/verify` | Public | Verify email; body `{"token": "<token>"}` |
 | `POST` | `/auth/login` | Public | Authenticate and receive access + refresh token pair |
 | `POST` | `/auth/refresh` | Public | Rotate refresh token, issue new token pair |
 | `POST` | `/auth/logout` | Bearer | Invalidate all refresh tokens for the current user |
@@ -174,7 +174,7 @@ The application reads its configuration from `application.properties`. Sensitive
 | `SN_REDIS_PORT` | `6379` | Redis port used for the posts cache |
 | `SN_REDIS_PASSWORD` | *(empty)* | Redis password, if authentication is enabled |
 | `SN_REDIS_TIMEOUT` | `500ms` | Redis command/connect timeout — short on purpose so a Redis outage degrades the cache and rate limiter instead of hanging requests |
-| `SN_VERIFY_BASE_URL` | `http://localhost:8080/api/v1/auth/verify?token=` | Base of the link in verification emails |
+| `SN_VERIFY_BASE_URL` | `http://localhost:5173/verify?token=` | Base of the link in verification emails; must point at the frontend's `/verify` page, which submits the token to `POST /auth/verify` |
 | `SN_SWAGGER_ENABLED` | `true` | Set to `false` to disable Swagger UI and the OpenAPI docs |
 
 ### AWS Secrets Manager
