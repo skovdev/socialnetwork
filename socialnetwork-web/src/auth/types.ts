@@ -13,9 +13,9 @@ export interface LoginRequest {
     password: string;
 }
 
+/** Login/refresh response body. The refresh token is not included: the API sets it as an HttpOnly cookie. */
 export interface TokenResponse {
     accessToken: string;
-    refreshToken: string;
     expiresIn: number;
 }
 

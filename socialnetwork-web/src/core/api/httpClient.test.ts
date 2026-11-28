@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { ApiError, apiRequest } from "./httpClient";
+import { ApiError, apiRequest, refreshAccessToken } from "./httpClient";
 import { tokenManager } from "./tokenManager";
 import { authHeaderOf, jsonResponse, mockFetch } from "../../test/http";
 
@@ -10,7 +10,7 @@ describe("apiRequest", () => {
     });
 
     it("sends the access token and returns the response envelope", async () => {
-        tokenManager.setTokens("access-1", "refresh-1");
+        tokenManager.setAccessToken("access-1");
         const fetchMock = mockFetch();
         fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: "p1" }));
 
@@ -23,7 +23,7 @@ describe("apiRequest", () => {
     });
 
     it("does not send a token when auth is disabled", async () => {
-        tokenManager.setTokens("access-1", "refresh-1");
+        tokenManager.setAccessToken("access-1");
         const fetchMock = mockFetch();
         fetchMock.mockResolvedValueOnce(jsonResponse(200, null));
 
@@ -60,11 +60,11 @@ describe("apiRequest", () => {
     });
 
     it("refreshes the access token once on 401 and retries the request with the new token", async () => {
-        tokenManager.setTokens("expired", "refresh-1");
+        tokenManager.setAccessToken("expired");
         const fetchMock = mockFetch();
         fetchMock
             .mockResolvedValueOnce(jsonResponse(401, null))
-            .mockResolvedValueOnce(jsonResponse(200, { accessToken: "access-2", refreshToken: "refresh-2" }))
+            .mockResolvedValueOnce(jsonResponse(200, { accessToken: "access-2", expiresIn: 3600 }))
             .mockResolvedValueOnce(jsonResponse(200, { id: "p1" }));
 
         const response = await apiRequest<{ id: string }>("/api/v1/posts/p1");
@@ -76,12 +76,12 @@ describe("apiRequest", () => {
     });
 
     it("shares one refresh call between concurrent requests that hit 401", async () => {
-        tokenManager.setTokens("expired", "refresh-1");
+        tokenManager.setAccessToken("expired");
         const fetchMock = mockFetch();
         fetchMock.mockImplementation(async (input, init) => {
             const url = String(input);
             if (url.endsWith("/auth/refresh")) {
-                return jsonResponse(200, { accessToken: "access-2", refreshToken: "refresh-2" });
+                return jsonResponse(200, { accessToken: "access-2", expiresIn: 3600 });
             }
             const auth = new Headers(init?.headers).get("Authorization");
             return auth === "Bearer access-2" ? jsonResponse(200, url) : jsonResponse(401, null);
@@ -96,7 +96,7 @@ describe("apiRequest", () => {
     });
 
     it("clears the session and rethrows the 401 when the refresh fails", async () => {
-        tokenManager.setTokens("expired", "refresh-1");
+        tokenManager.setAccessToken("expired");
         const fetchMock = mockFetch();
         fetchMock
             .mockResolvedValueOnce(jsonResponse(401, null, { message: "Unauthorized" }))
@@ -117,5 +117,46 @@ describe("apiRequest", () => {
             status: 401,
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends cookies with every request so the HttpOnly refresh cookie reaches the API", async () => {
+        const fetchMock = mockFetch();
+        fetchMock.mockResolvedValueOnce(jsonResponse(200, null));
+
+        await apiRequest("/api/v1/posts");
+
+        expect(fetchMock.mock.calls[0][1]?.credentials).toBe("include");
+    });
+});
+
+describe("refreshAccessToken", () => {
+    beforeEach(() => {
+        tokenManager.clear();
+    });
+
+    it("POSTs to /auth/refresh as JSON with no body and stores the new access token in memory only", async () => {
+        const fetchMock = mockFetch();
+        fetchMock.mockResolvedValueOnce(jsonResponse(200, { accessToken: "access-2", expiresIn: 3600 }));
+
+        await expect(refreshAccessToken()).resolves.toBe(true);
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe("http://localhost:8080/api/v1/auth/refresh");
+        expect(init?.method).toBe("POST");
+        expect(init?.body).toBeUndefined();
+        expect(init?.credentials).toBe("include");
+        expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+        expect(new Headers(init?.headers).get("Authorization")).toBeNull();
+        expect(tokenManager.getAccessToken()).toBe("access-2");
+        expect(localStorage.length).toBe(0);
+    });
+
+    it("resolves to false when there is no valid refresh cookie", async () => {
+        tokenManager.setAccessToken("stale");
+        const fetchMock = mockFetch();
+        fetchMock.mockResolvedValueOnce(jsonResponse(404, null, { message: "Refresh token not found" }));
+
+        await expect(refreshAccessToken()).resolves.toBe(false);
+        expect(tokenManager.getAccessToken()).toBeNull();
     });
 });

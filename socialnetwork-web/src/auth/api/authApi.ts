@@ -1,4 +1,4 @@
-import { apiRequest } from "../../core/api/httpClient";
+import { apiRequest, refreshAccessToken } from "../../core/api/httpClient";
 import { tokenManager } from "../../core/api/tokenManager";
 
 import type {
@@ -32,28 +32,14 @@ export const authApi = {
             body: request,
             auth: false,
         });
-        tokenManager.setTokens(response.data.accessToken, response.data.refreshToken);
+        // The refresh token is set by the API as an HttpOnly cookie; only the access token is in the body.
+        tokenManager.setAccessToken(response.data.accessToken);
         return response.data;
     },
 
-    async refresh(): Promise<TokenResponse | null> {
-        const refreshToken = tokenManager.getRefreshToken();
-        if (!refreshToken) {
-            return null;
-        }
-        try {
-            const response = await apiRequest<TokenResponse>("/api/v1/auth/refresh", {
-                method: "POST",
-                body: { refreshToken },
-                auth: false,
-                skipRefresh: true,
-            });
-            tokenManager.setTokens(response.data.accessToken, response.data.refreshToken);
-            return response.data;
-        } catch {
-            tokenManager.clear();
-            return null;
-        }
+    /** Restores the session from the refresh-token cookie. Resolves to whether the user is logged in. */
+    refresh(): Promise<boolean> {
+        return refreshAccessToken();
     },
 
     async logout(): Promise<void> {
