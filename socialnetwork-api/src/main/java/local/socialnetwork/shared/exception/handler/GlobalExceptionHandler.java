@@ -43,6 +43,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import org.springframework.validation.FieldError;
 
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -253,6 +255,16 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problemDetail);
+    }
+
+    /**
+     * A request body sent with a content type the endpoint does not accept (e.g. a form post to a JSON endpoint).
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
+        log.warn("Unsupported content type: {}", ex.getMessage());
+        return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
+                "Content type '" + ex.getContentType() + "' is not supported. Use application/json.");
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

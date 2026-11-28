@@ -14,9 +14,10 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import jakarta.validation.Valid;
 
+import local.socialnetwork.auth.dto.AuthTokens;
+
 import local.socialnetwork.auth.dto.http.request.LoginRequest;
 import local.socialnetwork.auth.dto.http.request.VerifyRequest;
-import local.socialnetwork.auth.dto.http.request.RefreshRequest;
 import local.socialnetwork.auth.dto.http.request.RegisterRequest;
 import local.socialnetwork.auth.dto.http.request.DeleteAccountRequest;
 import local.socialnetwork.auth.dto.http.request.ChangePasswordRequest;
@@ -38,6 +39,7 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -51,6 +53,8 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestMapping;
+
+import org.springframework.web.util.WebUtils;
 
 /**
  * REST controller for authentication and account lifecycle operations.
@@ -66,6 +70,7 @@ public class AuthUserRestController {
     private final AuthSessionService sessionService;
     private final AuthAccountService accountService;
     private final AuthRegistrationService registrationService;
+    private final RefreshTokenCookies refreshTokenCookies;
 
     /**
      * Registers a new user account and triggers email verification.
@@ -104,7 +109,8 @@ public class AuthUserRestController {
     }
 
     /**
-     * Authenticates a user and returns an access + refresh token pair.
+     * Authenticates a user. Returns the access token in the body and sets the refresh token as an
+     * HttpOnly cookie, so it is never readable by scripts.
      */
     @Operation(summary = "Login")
     @ApiResponses({
@@ -115,24 +121,28 @@ public class AuthUserRestController {
             @ApiResponse(responseCode = "429", description = "Too many failed login attempts — retry after the Retry-After header duration")
     })
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiResponseDto<TokenResponse> login(@RequestBody @Valid LoginRequest request,
-                                                   HttpServletRequest httpRequest) {
-        return ApiResponseDto.buildSuccessResponse(sessionService.login(request, httpRequest.getRemoteAddr()));
+    public ResponseEntity<ApiResponseDto<TokenResponse>> login(@RequestBody @Valid LoginRequest request,
+                                                               HttpServletRequest httpRequest) {
+        return withRefreshCookie(sessionService.login(request, httpRequest.getRemoteAddr()));
     }
 
     /**
-     * Rotates the refresh token and issues a new access + refresh token pair.
+     * Rotates the refresh token from the HttpOnly cookie: returns a new access token and replaces the cookie.
+     * <p>
+     * Still requires a JSON content type although there is no body: browsers cannot send that cross-site
+     * without a CORS preflight, which only the allowed origins pass. Together with the cookie's SameSite
+     * attribute this keeps other sites from triggering a rotation.
      */
     @Operation(summary = "Refresh access token")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Tokens refreshed"),
-            @ApiResponse(responseCode = "400", description = "Validation error"),
-            @ApiResponse(responseCode = "404", description = "Refresh token not found"),
+            @ApiResponse(responseCode = "200", description = "Tokens refreshed — new refresh token cookie set"),
+            @ApiResponse(responseCode = "404", description = "Refresh token cookie missing, unknown or already used"),
             @ApiResponse(responseCode = "410", description = "Refresh token expired")
     })
     @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiResponseDto<TokenResponse> refresh(@RequestBody @Valid RefreshRequest request) {
-        return ApiResponseDto.buildSuccessResponse(sessionService.refresh(request));
+    public ResponseEntity<ApiResponseDto<TokenResponse>> refresh(HttpServletRequest httpRequest) {
+        var cookie = WebUtils.getCookie(httpRequest, refreshTokenCookies.name());
+        return withRefreshCookie(sessionService.refresh(cookie == null ? null : cookie.getValue()));
     }
 
     /**
@@ -146,7 +156,7 @@ public class AuthUserRestController {
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal UserPrincipal principal) {
         sessionService.logout(principal.getId());
-        return ResponseEntity.noContent().build();
+        return noContentClearingRefreshCookie();
     }
 
     /**
@@ -181,7 +191,7 @@ public class AuthUserRestController {
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
             @RequestBody @Valid ChangePasswordRequest request) {
         accountService.changePassword(principal.getId(), request);
-        return ResponseEntity.noContent().build();
+        return noContentClearingRefreshCookie();
     }
 
     /**
@@ -199,7 +209,22 @@ public class AuthUserRestController {
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
             @RequestBody @Valid DeleteAccountRequest request) {
         accountService.deleteAccount(principal.getId(), request);
-        return ResponseEntity.noContent().build();
+        return noContentClearingRefreshCookie();
+    }
+
+    private ResponseEntity<ApiResponseDto<TokenResponse>> withRefreshCookie(AuthTokens tokens) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.issue(tokens).toString())
+                .body(ApiResponseDto.buildSuccessResponse(new TokenResponse(tokens.accessToken(), tokens.accessTokenExpiresIn())));
+    }
+
+    /**
+     * For operations that end every session of the user: the browser's refresh cookie is now useless, so drop it.
+     */
+    private ResponseEntity<Void> noContentClearingRefreshCookie() {
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.clear().toString())
+                .build();
     }
 
 }

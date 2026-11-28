@@ -54,16 +54,16 @@ Base path: `/api/v1`
 |---|---|---|---|
 | `POST` | `/auth/register` | Public | Register a new account — sends a verification email |
 | `POST` | `/auth/verify` | Public | Verify email; body `{"token": "<token>"}` |
-| `POST` | `/auth/login` | Public | Authenticate and receive access + refresh token pair |
-| `POST` | `/auth/refresh` | Public | Rotate refresh token, issue new token pair |
-| `POST` | `/auth/logout` | Bearer | Invalidate all refresh tokens for the current user |
+| `POST` | `/auth/login` | Public | Authenticate; returns the access token and sets the refresh token as an HttpOnly cookie |
+| `POST` | `/auth/refresh` | Refresh cookie | Rotate the refresh token from the cookie; returns a new access token and replaces the cookie |
+| `POST` | `/auth/logout` | Bearer | Invalidate all refresh tokens for the current user and clear the refresh cookie |
 | `POST` | `/auth/resend-verification` | Public | Re-send the verification email for an unverified account (always `200`, to prevent account enumeration) |
 | `PUT` | `/auth/password` | Bearer | Change password (requires current password); invalidates all sessions |
 | `DELETE` | `/auth/account` | Bearer | Permanently delete the account and its data (requires password confirmation) |
 
 Login is protected against brute force: after 5 failed attempts within 15 minutes for the same IP + username, further attempts are rejected with `429` (`socialnetwork.security.login-rate-limit.*`). `register`, `refresh` and `resend-verification` are additionally throttled per client IP (`socialnetwork.security.request-rate-limit.*`, default 20/min). Counters live in Redis, so limits hold across restarts and instances; if Redis is unreachable the limiters fail open. Invalid or expired JWTs yield `401`.
 
-Access tokens are RS256 JWTs carrying `iss`, `sub` (the user ID), `jti` and a `kid` header, valid for 1 hour; a token is rejected if its subject no longer matches an `ACTIVE` account. Refresh tokens are opaque random values stored only as SHA-256 hashes, single-use, and valid for 7 days; expired tokens are purged nightly. Verification emails are sent asynchronously after the registration transaction commits — if delivery fails, use `resend-verification`.
+Access tokens are RS256 JWTs carrying `iss`, `sub` (the user ID), `jti` and a `kid` header, valid for 1 hour; a token is rejected if its subject no longer matches an `ACTIVE` account. Refresh tokens are opaque random values stored only as SHA-256 hashes, single-use, and valid for 7 days; expired tokens are purged nightly. They are never returned in a response body: the API sets them in an `HttpOnly`, `Secure`, `SameSite` cookie (`sn_refresh`, path `/api/v1/auth`), so scripts — including injected ones — cannot read them. The browser keeps the access token in memory only. `/auth/refresh` also requires `Content-Type: application/json`, which other sites cannot send without passing CORS. Logout, password change and account deletion clear the cookie. Verification emails are sent asynchronously after the registration transaction commits — if delivery fails, use `resend-verification`.
 
 ### Profiles (`/profiles`) — the authenticated user's own profile
 
@@ -165,7 +165,9 @@ The application reads its configuration from `application.properties`. Sensitive
 
 | Variable | Default | Description |
 |---|---|---|
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated list of allowed CORS origins |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated list of allowed CORS origins. Credentials (the refresh cookie) are allowed, so `*` is not accepted — list exact origins |
+| `SN_REFRESH_COOKIE_SECURE` | `true` | Whether the refresh cookie is HTTPS-only. Chrome and Firefox accept secure cookies on `http://localhost`; set `false` only for plain-HTTP development in browsers that don't |
+| `SN_REFRESH_COOKIE_SAME_SITE` | `Strict` | `Strict`, `Lax` or `None`. Keep `Strict` when the frontend and API share a site (e.g. `localhost:5173` and `localhost:8080`, or `app.example.com` and `api.example.com`); use `None` only if they are on different sites |
 | `SN_AWS_S3_AVATAR_BUCKET_NAME` | `socialnetwork-user-avatar-upload` | S3 bucket used to store uploaded avatar images |
 | `SN_DB_URL` | `jdbc:postgresql://localhost:5432/socialnetwork_db` | JDBC URL of the PostgreSQL database |
 | `SN_DB_USERNAME` | `socialnetwork_user` | PostgreSQL user |

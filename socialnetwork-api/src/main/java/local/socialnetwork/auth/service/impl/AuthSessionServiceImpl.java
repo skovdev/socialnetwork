@@ -1,9 +1,8 @@
 package local.socialnetwork.auth.service.impl;
 
-import local.socialnetwork.auth.dto.http.request.LoginRequest;
-import local.socialnetwork.auth.dto.http.request.RefreshRequest;
+import local.socialnetwork.auth.dto.AuthTokens;
 
-import local.socialnetwork.auth.dto.http.response.TokenResponse;
+import local.socialnetwork.auth.dto.http.request.LoginRequest;
 
 import local.socialnetwork.auth.entity.AuthUser;
 import local.socialnetwork.auth.entity.AuthStatus;
@@ -57,6 +56,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
 
     private static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(7);
     private static final long ACCESS_TOKEN_EXPIRES_IN = 3600L;
+    private static final int MAX_REFRESH_TOKEN_LENGTH = 128;
 
     private final AuthUserRepository authUserRepository;
     private final UserProfileService userProfileService;
@@ -67,7 +67,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     private final AuthenticationManager authenticationManager;
 
     @Override
-    public TokenResponse login(LoginRequest request, String clientIp) {
+    public AuthTokens login(LoginRequest request, String clientIp) {
         // Not transactional on purpose: BCrypt is CPU-heavy and must not pin a DB connection.
         // Keyed by IP + username so a third party cannot lock a victim out from another address.
         var rateLimitKey = clientIp + "|" + AuthNormalizer.username(request.username());
@@ -87,16 +87,19 @@ public class AuthSessionServiceImpl implements AuthSessionService {
         }
 
         loginRateLimiterService.reset(rateLimitKey);
-        var accessToken = jwtTokenProvider.createToken(authUser.getId(), authentication.getName());
-        var refreshToken = createAndPersistRefreshToken(authUser);
+        var tokens = issueTokens(authUser, authentication.getName());
         log.info("User logged in: id={}", authUser.getId());
-        return new TokenResponse(accessToken, refreshToken, ACCESS_TOKEN_EXPIRES_IN);
+        return tokens;
     }
 
     @Override
     @Transactional
-    public TokenResponse refresh(RefreshRequest request) {
-        var tokenHash = tokenService.hashToken(request.refreshToken());
+    public AuthTokens refresh(String rawRefreshToken) {
+        // The token arrives in a cookie, so it is not covered by request-body validation.
+        if (rawRefreshToken == null || rawRefreshToken.isBlank() || rawRefreshToken.length() > MAX_REFRESH_TOKEN_LENGTH) {
+            throw new TokenNotFoundException("Refresh token not found");
+        }
+        var tokenHash = tokenService.hashToken(rawRefreshToken);
         var storedToken = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new TokenNotFoundException("Refresh token not found"));
 
@@ -112,10 +115,9 @@ public class AuthSessionServiceImpl implements AuthSessionService {
 
         var username = userProfileService.findUsernameByAuthUserId(authUser.getId())
                 .orElseThrow(() -> new UserNotFoundException("Profile not found for user id: " + authUser.getId()));
-        var accessToken = jwtTokenProvider.createToken(authUser.getId(), username);
-        var newRefreshToken = createAndPersistRefreshToken(authUser);
+        var tokens = issueTokens(authUser, username);
         log.info("Tokens refreshed for user id: {}", authUser.getId());
-        return new TokenResponse(accessToken, newRefreshToken, ACCESS_TOKEN_EXPIRES_IN);
+        return tokens;
     }
 
     @Override
@@ -135,15 +137,16 @@ public class AuthSessionServiceImpl implements AuthSessionService {
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
     }
 
-    private String createAndPersistRefreshToken(AuthUser authUser) {
-        var rawToken = tokenService.generateAuthToken();
+    private AuthTokens issueTokens(AuthUser authUser, String username) {
+        var accessToken = jwtTokenProvider.createToken(authUser.getId(), username);
+        var rawRefreshToken = tokenService.generateAuthToken();
         var now = Instant.now();
         var refreshToken = new AuthRefreshToken();
-        refreshToken.setTokenHash(tokenService.hashToken(rawToken));
+        refreshToken.setTokenHash(tokenService.hashToken(rawRefreshToken));
         refreshToken.setUser(authUser);
         refreshToken.setIssuedAt(now);
         refreshToken.setExpiresAt(now.plus(REFRESH_TOKEN_TTL));
         refreshTokenRepository.save(refreshToken);
-        return rawToken;
+        return new AuthTokens(accessToken, rawRefreshToken, refreshToken.getExpiresAt(), ACCESS_TOKEN_EXPIRES_IN);
     }
 }
