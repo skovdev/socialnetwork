@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { authApi } from "../api/authApi";
-import { tokenManager } from "../../core/api/tokenManager";
 import { AuthContext } from "./AuthContext";
 import type { LoginRequest, RegisterRequest } from "../types";
 
@@ -13,14 +12,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         let cancelled = false;
 
+        // JavaScript cannot see the HttpOnly refresh cookie, so always ask the API whether a session exists.
         async function bootstrap() {
-            if (tokenManager.getRefreshToken()) {
-                const result = await authApi.refresh();
-                if (!cancelled) {
-                    setIsAuthenticated(result !== null);
-                }
-            }
+            const restored = await authApi.refresh();
             if (!cancelled) {
+                setIsAuthenticated(restored);
                 setIsInitializing(false);
             }
         }

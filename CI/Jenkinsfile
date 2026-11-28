@@ -47,6 +47,14 @@ pipeline {
             }
         }
 
+        stage('Front-end: test') {
+            steps {
+                dir('socialnetwork-web') {
+                    sh 'npm test'
+                }
+            }
+        }
+
         stage('Front-end: build') {
             steps {
                 dir('socialnetwork-web') {

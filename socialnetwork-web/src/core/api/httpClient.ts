@@ -46,6 +46,9 @@ async function rawRequest<T>(path: string, options: RequestOptions): Promise<Api
     const response = await fetch(`${env.apiBaseUrl}${path}`, {
         method: options.method ?? "GET",
         headers,
+        // Sends and accepts the HttpOnly refresh-token cookie. The API scopes that cookie to
+        // /api/v1/auth, so other requests do not carry it.
+        credentials: "include",
         body: options.body === undefined ? undefined : isFormData ? (options.body as FormData) : JSON.stringify(options.body),
     });
 
@@ -62,12 +65,16 @@ async function rawRequest<T>(path: string, options: RequestOptions): Promise<Api
     return payload;
 }
 
-// Shared by concurrent 401s so only one /auth/refresh request is ever in flight at a time.
-// Without this, two requests racing on the same expired access token would each rotate the
-// refresh token independently, and the loser would be logged out for a benign race.
+// Shared by all callers (concurrent 401s and the session restore on startup) so only one
+// /auth/refresh request is ever in flight at a time. Without this, two requests racing on the same
+// expired access token would each rotate the refresh token, and the loser would be logged out.
 let refreshInFlight: Promise<boolean> | null = null;
 
-async function refreshAccessToken(): Promise<boolean> {
+/**
+ * Exchanges the refresh-token cookie for a new access token. Resolves to false (and clears the access
+ * token) when there is no valid session, e.g. no cookie, or it expired or was revoked.
+ */
+export async function refreshAccessToken(): Promise<boolean> {
     if (refreshInFlight) {
         return refreshInFlight;
     }
@@ -79,19 +86,15 @@ async function refreshAccessToken(): Promise<boolean> {
 }
 
 async function doRefreshAccessToken(): Promise<boolean> {
-    const refreshToken = tokenManager.getRefreshToken();
-    if (!refreshToken) {
-        return false;
-    }
-
     try {
-        const response = await rawRequest<{ accessToken: string; refreshToken: string }>("/api/v1/auth/refresh", {
+        // No body: the refresh token travels in the HttpOnly cookie. rawRequest still sends
+        // Content-Type: application/json, which the API requires on this endpoint.
+        const response = await rawRequest<{ accessToken: string; expiresIn: number }>("/api/v1/auth/refresh", {
             method: "POST",
-            body: { refreshToken },
             auth: false,
             skipRefresh: true,
         });
-        tokenManager.setTokens(response.data.accessToken, response.data.refreshToken);
+        tokenManager.setAccessToken(response.data.accessToken);
         return true;
     } catch {
         tokenManager.clear();
