@@ -1,4 +1,11 @@
-const REFRESH_TOKEN_STORAGE_KEY = "socialnetwork.refreshToken";
+/**
+ * Holds the short-lived access token in memory only. The refresh token never reaches JavaScript: the API
+ * keeps it in an HttpOnly cookie, so an injected script cannot steal a long-lived session.
+ */
+const LEGACY_REFRESH_TOKEN_STORAGE_KEY = "socialnetwork.refreshToken";
+
+// Earlier versions stored the refresh token in localStorage; remove any copy left behind.
+localStorage.removeItem(LEGACY_REFRESH_TOKEN_STORAGE_KEY);
 
 let accessToken: string | null = null;
 
@@ -7,17 +14,11 @@ export const tokenManager = {
         return accessToken;
     },
 
-    getRefreshToken(): string | null {
-        return localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
-    },
-
-    setTokens(newAccessToken: string, newRefreshToken: string): void {
+    setAccessToken(newAccessToken: string): void {
         accessToken = newAccessToken;
-        localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, newRefreshToken);
     },
 
     clear(): void {
         accessToken = null;
-        localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
     },
 };
