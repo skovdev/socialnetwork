@@ -15,14 +15,12 @@ import local.socialnetwork.core.config.security.principal.UserPrincipal;
 
 import local.socialnetwork.follows.service.FollowService;
 
-import local.socialnetwork.likes.service.LikeService;
-
 import local.socialnetwork.shared.dto.response.SliceResponse;
 import local.socialnetwork.shared.dto.response.ApiResponseDto;
 
 import local.socialnetwork.posts.dto.http.response.PostResponse;
 
-import local.socialnetwork.posts.service.PostService;
+import local.socialnetwork.posts.service.PostViewService;
 
 import local.socialnetwork.profiles.dto.http.response.UserProfileResponse;
 
@@ -56,8 +54,7 @@ public class UserProfileRestController {
 
     private final UserProfileService userProfileService;
     private final AvatarStorageService avatarStorageService;
-    private final PostService postService;
-    private final LikeService likeService;
+    private final PostViewService postViewService;
     private final FollowService followService;
 
     @Operation(summary = "Get user profile by username", security = @SecurityRequirement(name = "bearerAuth"))
@@ -88,7 +85,7 @@ public class UserProfileRestController {
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
             @Parameter(description = "Username to retrieve posts for") @PathVariable("username") String username,
             Pageable pageable) {
-        var posts = likeService.decorate(postService.getPostsByUsername(username, pageable), principal.getId());
+        var posts = postViewService.getPostsByUsername(username, principal.getId(), pageable);
         return ApiResponseDto.buildSuccessResponse(SliceResponse.from(posts));
     }
 

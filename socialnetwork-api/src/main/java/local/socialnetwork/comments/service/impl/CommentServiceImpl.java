@@ -1,6 +1,6 @@
 package local.socialnetwork.comments.service.impl;
 
-import local.socialnetwork.auth.repository.AuthUserRepository;
+import local.socialnetwork.auth.service.AuthAccountService;
 
 import local.socialnetwork.comments.dto.http.request.CreateCommentRequestDto;
 import local.socialnetwork.comments.dto.http.request.UpdateCommentRequestDto;
@@ -14,15 +14,14 @@ import local.socialnetwork.comments.repository.CommentRepository;
 
 import local.socialnetwork.comments.service.CommentService;
 
-import local.socialnetwork.posts.repository.PostRepository;
+import local.socialnetwork.posts.service.PostService;
 
-import local.socialnetwork.profiles.service.UserProfileService;
+import local.socialnetwork.profiles.service.AuthorService;
 
 import local.socialnetwork.shared.dto.response.AuthorSummary;
 
 import local.socialnetwork.shared.pagination.Pages;
 
-import local.socialnetwork.shared.exception.UserNotFoundException;
 import local.socialnetwork.shared.exception.PostNotFoundException;
 import local.socialnetwork.shared.exception.CommentNotFoundException;
 import local.socialnetwork.shared.exception.CommentAccessDeniedException;
@@ -60,9 +59,9 @@ public class CommentServiceImpl implements CommentService {
     private static final int INLINE_REPLY_LIMIT = 3;
 
     private final CommentRepository commentRepository;
-    private final PostRepository postRepository;
-    private final AuthUserRepository authUserRepository;
-    private final UserProfileService userProfileService;
+    private final PostService postService;
+    private final AuthAccountService authAccountService;
+    private final AuthorService authorService;
 
     /**
      * {@inheritDoc}
@@ -70,10 +69,8 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public CommentResponse createComment(UUID authUserId, UUID postId, CreateCommentRequestDto request) {
-        var post = postRepository.findById(postId)
-                .orElseThrow(() -> new PostNotFoundException("Post not found for id: " + postId));
-        var author = authUserRepository.findById(authUserId)
-                .orElseThrow(() -> new UserNotFoundException("User not found for id: " + authUserId));
+        var post = postService.getPostEntity(postId);
+        var author = authAccountService.getAuthUser(authUserId);
 
         var comment = new Comment();
         comment.setPost(post);
@@ -95,7 +92,7 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional(readOnly = true)
     public Page<CommentResponse> getComments(UUID postId, Pageable pageable) {
-        if (!postRepository.existsById(postId)) {
+        if (!postService.existsById(postId)) {
             throw new PostNotFoundException("Post not found for id: " + postId);
         }
 
@@ -111,7 +108,7 @@ public class CommentServiceImpl implements CommentService {
                                 .map(reply -> reply.getAuthor().getId()))
                 .distinct()
                 .toList();
-        var authorsById = userProfileService.getAuthorSummaries(authorIds);
+        var authorsById = authorService.getAuthorSummaries(authorIds);
         return page.map(comment -> CommentResponse.from(
                 comment,
                 AuthorSummary.require(authorsById, comment.getAuthor().getId()),
@@ -130,7 +127,7 @@ public class CommentServiceImpl implements CommentService {
             throw new InvalidCommentParentException("Comment " + commentId + " is itself a reply and has no replies");
         }
         var page = commentRepository.findByParentIdOrderByCreatedAtAsc(commentId, Pages.withoutClientSort(pageable));
-        var authorsById = userProfileService.getAuthorSummaries(
+        var authorsById = authorService.getAuthorSummaries(
                 page.getContent().stream().map(reply -> reply.getAuthor().getId()).distinct().toList());
         return page.map(reply -> CommentResponse.from(
                 reply, AuthorSummary.require(authorsById, reply.getAuthor().getId()), List.of(), 0L));
@@ -188,7 +185,7 @@ public class CommentServiceImpl implements CommentService {
     }
 
     private AuthorSummary resolveAuthor(UUID authUserId) {
-        return userProfileService.getAuthorSummary(authUserId);
+        return authorService.getAuthorSummary(authUserId);
     }
 
 }

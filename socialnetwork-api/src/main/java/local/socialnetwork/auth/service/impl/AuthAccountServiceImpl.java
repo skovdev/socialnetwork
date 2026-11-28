@@ -3,6 +3,8 @@ package local.socialnetwork.auth.service.impl;
 import local.socialnetwork.auth.dto.http.request.DeleteAccountRequest;
 import local.socialnetwork.auth.dto.http.request.ChangePasswordRequest;
 
+import local.socialnetwork.auth.entity.AuthUser;
+
 import local.socialnetwork.auth.repository.AuthUserRepository;
 import local.socialnetwork.auth.repository.AuthRefreshTokenRepository;
 import local.socialnetwork.auth.repository.AuthEmailVerificationTokenRepository;
@@ -40,6 +42,13 @@ public class AuthAccountServiceImpl implements AuthAccountService {
     private final AuthRefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserPrincipalCache userPrincipalCache;
+
+    @Override
+    @Transactional(readOnly = true)
+    public AuthUser getAuthUser(UUID userId) {
+        return authUserRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found for id: " + userId));
+    }
 
     @Override
     @Transactional
