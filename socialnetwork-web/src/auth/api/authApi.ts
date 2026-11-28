@@ -15,7 +15,7 @@ export const authApi = {
     },
 
     async verify(token: string): Promise<void> {
-        await apiRequest<void>(`/api/v1/auth/verify?token=${encodeURIComponent(token)}`, { auth: false });
+        await apiRequest<void>("/api/v1/auth/verify", { method: "POST", body: { token }, auth: false });
     },
 
     async resendVerification(email: string): Promise<void> {

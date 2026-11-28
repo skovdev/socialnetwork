@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { authApi } from "../api/authApi";
@@ -13,6 +13,9 @@ export function VerifyEmailPage() {
 
     const [state, setState] = useState<VerificationState>("verifying");
     const [error, setError] = useState<string | null>(null);
+    // The token is single-use, so it must be submitted exactly once: StrictMode runs this effect twice
+    // in development, and the second request would fail as "already used" and overwrite the success.
+    const submittedToken = useRef<string | null>(null);
 
     useEffect(() => {
         if (!token) {
@@ -20,6 +23,10 @@ export function VerifyEmailPage() {
             setError("Missing verification token");
             return;
         }
+        if (submittedToken.current === token) {
+            return;
+        }
+        submittedToken.current = token;
 
         authApi
             .verify(token)

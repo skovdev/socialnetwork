@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,10 +10,13 @@ import { ApiError } from "../../core/api/httpClient";
 vi.mock("../api/authApi", () => ({ authApi: { verify: vi.fn() } }));
 
 function renderAt(url: string) {
+    // StrictMode (as in main.tsx) runs effects twice in development, which is what a single-use token must survive.
     render(
-        <MemoryRouter initialEntries={[url]}>
-            <VerifyEmailPage />
-        </MemoryRouter>,
+        <StrictMode>
+            <MemoryRouter initialEntries={[url]}>
+                <VerifyEmailPage />
+            </MemoryRouter>
+        </StrictMode>,
     );
 }
 
@@ -27,6 +31,7 @@ describe("VerifyEmailPage", () => {
         renderAt("/verify?token=abc123");
 
         expect(await screen.findByRole("heading", { name: "Email verified" })).toBeInTheDocument();
+        expect(authApi.verify).toHaveBeenCalledTimes(1);
         expect(authApi.verify).toHaveBeenCalledWith("abc123");
         expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
     });
