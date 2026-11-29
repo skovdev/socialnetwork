@@ -1,6 +1,7 @@
 package local.socialnetwork.posts.service.impl;
 
 import local.socialnetwork.core.ai.AiChatService;
+import local.socialnetwork.core.ai.PromptBuilder;
 import local.socialnetwork.core.ai.AiRequestLimiter;
 
 import local.socialnetwork.posts.dto.http.request.GeneratePostContentRequestDto;
@@ -42,7 +43,8 @@ public class PostContentGenerationServiceImpl implements PostContentGenerationSe
         aiRequestLimiter.acquire(authUserId);
         try {
             log.info("Generating post content requested by auth user id: {}", authUserId);
-            var content = aiChatService.chat(PostContentGenerationPrompts.SYSTEM_PROMPT, request.topic());
+            var userPrompt = PromptBuilder.create().tag("topic", request.topic()).build();
+            var content = aiChatService.chat(PostContentGenerationPrompts.SYSTEM_PROMPT, userPrompt);
             return new GeneratedPostContentResponse(content.strip());
         } catch (AiChatException e) {
             log.error("Failed to generate post content for auth user id '{}': {}", authUserId, e.getMessage(), e);
