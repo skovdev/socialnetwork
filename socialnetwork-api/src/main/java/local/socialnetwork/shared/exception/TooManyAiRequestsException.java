@@ -1,17 +1,11 @@
 package local.socialnetwork.shared.exception;
 
-import lombok.Getter;
-
 /**
  * Thrown when a user exceeds the allowed number of AI-backed requests within the configured window.
  */
-@Getter
-public class TooManyAiRequestsException extends RuntimeException {
-
-    private final long retryAfterSeconds;
+public class TooManyAiRequestsException extends RateLimitExceededException {
 
     public TooManyAiRequestsException(String message, long retryAfterSeconds) {
-        super(message);
-        this.retryAfterSeconds = retryAfterSeconds;
+        super("TOO_MANY_AI_REQUESTS", message, retryAfterSeconds);
     }
 }
