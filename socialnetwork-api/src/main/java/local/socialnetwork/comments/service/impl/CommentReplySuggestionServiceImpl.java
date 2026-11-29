@@ -10,6 +10,7 @@ import local.socialnetwork.comments.repository.CommentRepository;
 
 import local.socialnetwork.comments.service.CommentReplySuggestionService;
 
+import local.socialnetwork.core.ai.PromptBuilder;
 import local.socialnetwork.core.ai.AiChatService;
 import local.socialnetwork.core.ai.AiRequestLimiter;
 
@@ -95,24 +96,12 @@ public class CommentReplySuggestionServiceImpl implements CommentReplySuggestion
     }
 
     private String buildUserPrompt(String postContent, Comment comment, List<String> threadContext) {
-        var prompt = new StringBuilder()
-                .append("<post>").append(escape(postContent)).append("</post>\n");
-        if (comment.getParent() != null) {
-            prompt.append("<parent_comment>").append(escape(comment.getParent().getContent())).append("</parent_comment>\n");
-        }
-        if (!threadContext.isEmpty()) {
-            prompt.append("<thread_context>\n");
-            for (int i = 0; i < threadContext.size(); i++) {
-                prompt.append(i + 1).append(". ").append(escape(threadContext.get(i))).append("\n");
-            }
-            prompt.append("</thread_context>\n");
-        }
-        prompt.append("<comment_to_reply_to>").append(escape(comment.getContent())).append("</comment_to_reply_to>");
-        return prompt.toString();
-    }
-
-    /** Stops user text from closing or opening the tags that delimit untrusted content in the prompt. */
-    private static String escape(String text) {
-        return text.replace("<", "&lt;").replace(">", "&gt;");
+        var parentContent = comment.getParent() != null ? comment.getParent().getContent() : null;
+        return PromptBuilder.create()
+                .tag("post", postContent)
+                .optionalTag("parent_comment", parentContent)
+                .numberedList("thread_context", threadContext)
+                .tag("comment_to_reply_to", comment.getContent())
+                .build();
     }
 }

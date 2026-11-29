@@ -49,7 +49,7 @@ class PostContentGenerationServiceImplTest {
     void generateContent_returnsTrimmedAiGeneratedContent() {
         var authUserId = UUID.randomUUID();
         var request = new GeneratePostContentRequestDto("my first marathon");
-        when(aiChatService.chat(anyString(), eq("my first marathon")))
+        when(aiChatService.chat(anyString(), eq("<topic>my first marathon</topic>")))
                 .thenReturn("  Just finished my first marathon! Feeling proud and exhausted.  \n");
 
         var result = service.generateContent(authUserId, request);
@@ -69,7 +69,7 @@ class PostContentGenerationServiceImplTest {
         var userPromptCaptor = ArgumentCaptor.forClass(String.class);
         verify(aiChatService).chat(systemPromptCaptor.capture(), userPromptCaptor.capture());
         assertThat(systemPromptCaptor.getValue()).isEqualTo(PostContentGenerationPrompts.SYSTEM_PROMPT);
-        assertThat(userPromptCaptor.getValue()).isEqualTo("launching a new app");
+        assertThat(userPromptCaptor.getValue()).isEqualTo("<topic>launching a new app</topic>");
     }
 
     @Test
