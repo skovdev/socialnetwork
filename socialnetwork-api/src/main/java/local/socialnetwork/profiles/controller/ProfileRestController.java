@@ -14,22 +14,16 @@ import jakarta.validation.Valid;
 
 import local.socialnetwork.core.config.security.principal.UserPrincipal;
 
-import local.socialnetwork.follows.service.FollowService;
-
 import local.socialnetwork.shared.dto.response.ApiResponseDto;
 
 import local.socialnetwork.profiles.dto.http.request.UpdateProfileRequestDto;
 
 import local.socialnetwork.profiles.dto.http.response.MyProfileResponse;
 
-import local.socialnetwork.profiles.entity.UserProfile;
-
 import local.socialnetwork.profiles.service.UserProfileService;
-import local.socialnetwork.profiles.service.AvatarStorageService;
+import local.socialnetwork.profiles.service.ProfileViewService;
 
 import local.socialnetwork.shared.constant.VersionApi;
-
-import local.socialnetwork.shared.exception.UserNotFoundException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -50,8 +44,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.UUID;
-
 /**
  * REST controller for the authenticated user's own profile.
  * All endpoints require a valid Bearer JWT token.
@@ -63,8 +55,7 @@ import java.util.UUID;
 public class ProfileRestController {
 
     private final UserProfileService userProfileService;
-    private final AvatarStorageService avatarStorageService;
-    private final FollowService followService;
+    private final ProfileViewService profileViewService;
 
     /**
      * Returns the profile of the currently authenticated user.
@@ -78,9 +69,7 @@ public class ProfileRestController {
     @GetMapping
     public ApiResponseDto<MyProfileResponse> getProfile(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal) {
-        var profile = userProfileService.findByAuthUserId(principal.getId())
-                .orElseThrow(() -> new UserNotFoundException("Profile not found for user: " + principal.getUsername()));
-        return ApiResponseDto.buildSuccessResponse(toResponse(profile, principal.getId()));
+        return ApiResponseDto.buildSuccessResponse(profileViewService.getMyProfile(principal.getId(), principal.getUsername()));
     }
 
     /**
@@ -97,8 +86,7 @@ public class ProfileRestController {
     public ApiResponseDto<MyProfileResponse> updateProfile(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
             @Parameter(description = "Profile fields to update") @RequestBody @Valid UpdateProfileRequestDto request) {
-        var updated = userProfileService.update(principal.getId(), request);
-        return ApiResponseDto.buildSuccessResponse(toResponse(updated, principal.getId()));
+        return ApiResponseDto.buildSuccessResponse(profileViewService.updateMyProfile(principal.getId(), request));
     }
 
     /**
@@ -115,8 +103,7 @@ public class ProfileRestController {
     public ApiResponseDto<MyProfileResponse> uploadAvatar(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
             @Parameter(description = "Avatar image file (JPEG, PNG, or WebP; max 5 MB)") @RequestParam("file") MultipartFile file) {
-        var updated = userProfileService.updateAvatar(principal.getId(), file);
-        return ApiResponseDto.buildSuccessResponse(toResponse(updated, principal.getId()));
+        return ApiResponseDto.buildSuccessResponse(profileViewService.updateMyAvatar(principal.getId(), file));
     }
 
     /**
@@ -132,9 +119,5 @@ public class ProfileRestController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteAvatar(@Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal) {
         userProfileService.deleteAvatar(principal.getId());
-    }
-
-    private MyProfileResponse toResponse(UserProfile profile, UUID authUserId) {
-        return MyProfileResponse.from(profile, avatarStorageService.presign(profile.getAvatarUrl()), followService.getCounts(authUserId));
     }
 }

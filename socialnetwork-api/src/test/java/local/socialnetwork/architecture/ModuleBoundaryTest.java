@@ -27,6 +27,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  * including calls to inherited {@code CrudRepository} methods such as {@code findById}. Use the
  * owning feature's service instead.
  * <p>
+ * Layers follow controller -&gt; service -&gt; repository: controllers never touch repositories or entities
+ * (they work with DTOs), and lower layers never depend on higher ones. Other features call a feature's
+ * service interfaces, never its {@code service.impl} classes.
+ * <p>
  * Entities are checked with {@code onlyBeAccessed()}, which is looser on purpose: features hold JPA
  * associations to each other's entities (e.g. {@code Comment.post}). It only catches calls to members
  * declared directly on the entity, not inherited ones such as {@code getId()} from {@code AbstractBaseModel}.
@@ -56,6 +60,50 @@ class ModuleBoundaryTest {
         checkPerFeature(classes, feature -> classes()
                 .that().resideInAPackage(BASE_PACKAGE + "." + feature + ".entity..")
                 .should().onlyBeAccessed().byAnyPackage(BASE_PACKAGE + "." + feature + ".."));
+    }
+
+    @Test
+    void controllersDoNotDependOnRepositories() {
+        ArchRule rule = noClasses()
+                .that().resideInAPackage(BASE_PACKAGE + "..controller..")
+                .should().dependOnClassesThat().resideInAPackage(BASE_PACKAGE + "..repository..");
+
+        rule.check(importProductionClasses());
+    }
+
+    @Test
+    void controllersDoNotDependOnEntities() {
+        ArchRule rule = noClasses()
+                .that().resideInAPackage(BASE_PACKAGE + "..controller..")
+                .should().dependOnClassesThat().resideInAPackage(BASE_PACKAGE + "..entity..");
+
+        rule.check(importProductionClasses());
+    }
+
+    @Test
+    void featuresDoNotDependOnOtherFeaturesServiceImplementations() {
+        JavaClasses classes = importProductionClasses();
+        checkPerFeature(classes, feature -> noClasses()
+                .that().resideOutsideOfPackage(BASE_PACKAGE + "." + feature + "..")
+                .should().dependOnClassesThat().resideInAPackage(BASE_PACKAGE + "." + feature + ".service.impl.."));
+    }
+
+    @Test
+    void servicesAndRepositoriesDoNotDependOnControllers() {
+        ArchRule rule = noClasses()
+                .that().resideInAnyPackage(BASE_PACKAGE + "..service..", BASE_PACKAGE + "..repository..")
+                .should().dependOnClassesThat().resideInAPackage(BASE_PACKAGE + "..controller..");
+
+        rule.check(importProductionClasses());
+    }
+
+    @Test
+    void repositoriesDoNotDependOnServices() {
+        ArchRule rule = noClasses()
+                .that().resideInAPackage(BASE_PACKAGE + "..repository..")
+                .should().dependOnClassesThat().resideInAPackage(BASE_PACKAGE + "..service..");
+
+        rule.check(importProductionClasses());
     }
 
     @Test
