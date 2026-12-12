@@ -41,7 +41,7 @@ socialnetwork-api/src/main/java/local/socialnetwork/
 ├── likes/         # Post like/unlike and browsing endpoints
 ├── follows/       # Follow/unfollow, followers/following browsing endpoints
 ├── core/          # JWT provider, security config, filters, AWS clients, AI chat client
-└── shared/        # Base entity, exceptions, API version constant, API response wrapper
+└── shared/        # Base entity, ApiException hierarchy and global exception handler, API version constant, API response wrapper
 ```
 
 ## API Endpoints
@@ -122,6 +122,10 @@ Comment content is limited to 2000 characters.
 | `DELETE` | `/posts/{postId}/likes` | Bearer | Unlike a post on behalf of the current user (idempotent) |
 | `GET` | `/posts/{postId}/likes` | Bearer | Retrieve a paginated page of users who liked a post, newest like first |
 
+### Error responses
+
+Errors are returned as `application/problem+json` (RFC 7807) with an additional `errorCode` property. Application exceptions extend `ApiException` and carry their own HTTP status and error code, so a single `GlobalExceptionHandler` translates all of them.
+
 Swagger UI is available at `http://localhost:8080/swagger-ui.html`.
 
 ## Database Schema
@@ -185,7 +189,7 @@ The application fetches the RS256 key pair from the secret named `socialnetwork-
 
 ### AI features (Spring AI + OpenAI)
 
-Comment reply suggestions and post content generation use Spring AI's `ChatClient` backed by OpenAI (model `gpt-4.1-2025-04-14`, configurable via `spring.ai.openai.chat.options.model`). The API key is not read from properties or environment variables directly — it's fetched at startup from the AWS Secrets Manager secret described above, using the same IAM credentials as the rest of the application. Both AI endpoints return `503` if the AI provider is unavailable. Each user is limited to 10 AI requests per minute (`socialnetwork.ai.rate-limit.*`); exceeding it returns `429` with a `Retry-After` header. Provider HTTP timeouts are 5 s connect / 30 s read (`socialnetwork.ai.timeout.*`).
+Comment reply suggestions and post content generation use Spring AI's `ChatClient` backed by OpenAI (model `gpt-4.1-2025-04-14`, configurable via `spring.ai.openai.chat.options.model`). The API key is not read from properties or environment variables directly — it's fetched at startup from the AWS Secrets Manager secret described above, using the same IAM credentials as the rest of the application. User-supplied text is never concatenated into prompts directly: `PromptBuilder` wraps each piece in an escaped XML-style tag so it cannot close its section or pose as instructions. Both AI endpoints return `503` if the AI provider is unavailable. Each user is limited to 10 AI requests per minute (`socialnetwork.ai.rate-limit.*`); exceeding it returns `429` with a `Retry-After` header. Provider HTTP timeouts are 5 s connect / 30 s read (`socialnetwork.ai.timeout.*`).
 
 ### AWS S3 (avatar storage)
 
@@ -229,6 +233,15 @@ mvn test
 ```
 
 Integration tests use Testcontainers and spin up a real PostgreSQL instance automatically (requires Docker; Testcontainers 1.21.4+ for Docker 29). `ModuleBoundaryTest` (ArchUnit) enforces isolation between feature modules.
+
+### Frontend tests
+
+```bash
+cd socialnetwork-web
+npm test
+```
+
+The SPA is tested with Vitest and React Testing Library (HTTP client, login, email verification, route protection, post list).
 
 ## Actuator
 
