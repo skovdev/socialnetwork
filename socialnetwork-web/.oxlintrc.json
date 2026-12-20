@@ -4,5 +4,23 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/shared/**", "src/core/api/**", "src/core/config/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/auth/**", "**/posts/**", "**/comments/**", "**/likes/**", "**/follows/**", "**/profiles/**"],
+                "message": "shared and core infrastructure must not depend on feature folders."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

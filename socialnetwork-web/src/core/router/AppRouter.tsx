@@ -10,7 +10,7 @@ import { FeedPage } from "../../posts/pages/FeedPage";
 import { ExplorePage } from "../../posts/pages/ExplorePage";
 import { FollowersPage } from "../../follows/pages/FollowersPage";
 import { FollowingPage } from "../../follows/pages/FollowingPage";
-import { ProtectedRoute } from "../../shared/components/ProtectedRoute";
+import { ProtectedRoute } from "./ProtectedRoute";
 
 export function AppRouter() {
     return (

@@ -13,8 +13,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import local.socialnetwork.core.config.security.principal.UserPrincipal;
 
-import local.socialnetwork.follows.service.FollowService;
-
 import local.socialnetwork.shared.dto.response.SliceResponse;
 import local.socialnetwork.shared.dto.response.ApiResponseDto;
 
@@ -24,12 +22,9 @@ import local.socialnetwork.posts.service.PostViewService;
 
 import local.socialnetwork.profiles.dto.http.response.UserProfileResponse;
 
-import local.socialnetwork.profiles.service.UserProfileService;
-import local.socialnetwork.profiles.service.AvatarStorageService;
+import local.socialnetwork.profiles.service.ProfileViewService;
 
 import local.socialnetwork.shared.constant.VersionApi;
-
-import local.socialnetwork.shared.exception.UserNotFoundException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -52,10 +47,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Users", description = "User profile endpoints")
 public class UserProfileRestController {
 
-    private final UserProfileService userProfileService;
-    private final AvatarStorageService avatarStorageService;
+    private final ProfileViewService profileViewService;
     private final PostViewService postViewService;
-    private final FollowService followService;
 
     @Operation(summary = "Get user profile by username", security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
@@ -67,11 +60,7 @@ public class UserProfileRestController {
     public ApiResponseDto<UserProfileResponse> getProfile(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
             @Parameter(description = "Username to retrieve") @PathVariable("username") String username) {
-        var profile = userProfileService.findByUsername(username)
-                .orElseThrow(() -> new UserNotFoundException("User '" + username + "' not found"));
-        var avatarUrl = avatarStorageService.presign(profile.getAvatarUrl());
-        var summary = followService.getSummary(username, principal.getId());
-        return ApiResponseDto.buildSuccessResponse(UserProfileResponse.from(profile, avatarUrl, summary));
+        return ApiResponseDto.buildSuccessResponse(profileViewService.getPublicProfile(username, principal.getId()));
     }
 
     @Operation(summary = "Get posts authored by a user", security = @SecurityRequirement(name = "bearerAuth"))
