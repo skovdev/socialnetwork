@@ -2,7 +2,6 @@ package local.socialnetwork.follows.service.impl;
 
 import local.socialnetwork.auth.entity.AuthUser;
 
-
 import local.socialnetwork.follows.dto.http.response.FollowCounts;
 import local.socialnetwork.follows.dto.http.response.FollowSummary;
 import local.socialnetwork.follows.dto.http.response.FollowUserResponse;
@@ -13,6 +12,8 @@ import local.socialnetwork.follows.repository.FollowRepository;
 
 import local.socialnetwork.follows.service.FollowService;
 
+import local.socialnetwork.posts.service.FeedTimelineStore;
+
 import local.socialnetwork.profiles.dto.AuthorProfile;
 
 import local.socialnetwork.profiles.service.AuthorService;
@@ -20,6 +21,8 @@ import local.socialnetwork.profiles.service.AuthorService;
 import local.socialnetwork.shared.dto.response.AuthorSummary;
 
 import local.socialnetwork.shared.pagination.Pages;
+
+import local.socialnetwork.shared.transaction.AfterCommit;
 
 import local.socialnetwork.shared.exception.SelfFollowException;
 import local.socialnetwork.shared.exception.UserNotFoundException;
@@ -30,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Pageable;
 
 import org.springframework.stereotype.Service;
@@ -38,8 +42,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
-import java.util.Map;
-import java.util.List;
 import java.util.UUID;
 import java.util.HashSet;
 
@@ -52,6 +54,7 @@ public class FollowServiceImpl implements FollowService {
 
     private final FollowRepository followRepository;
     private final AuthorService authorService;
+    private final FeedTimelineStore feedTimelineStore;
 
     /**
      * {@inheritDoc}
@@ -67,6 +70,7 @@ public class FollowServiceImpl implements FollowService {
                 UUID.randomUUID(), followerId, target.authUserId(), Instant.now());
         if (inserted > 0) {
             log.info("Auth user {} followed auth user {}", followerId, target.authUserId());
+            AfterCommit.run(() -> feedTimelineStore.invalidate(followerId));
         }
         return computeSummary(target.authUserId(), followerId);
     }
@@ -80,6 +84,7 @@ public class FollowServiceImpl implements FollowService {
         var target = resolveTargetOrThrow(targetUsername);
         followRepository.deleteByFollowerIdAndFollowedId(followerId, target.authUserId());
         log.info("Auth user {} unfollowed auth user {}", followerId, target.authUserId());
+        AfterCommit.run(() -> feedTimelineStore.invalidate(followerId));
         return computeSummary(target.authUserId(), followerId);
     }
 
@@ -100,6 +105,12 @@ public class FollowServiceImpl implements FollowService {
     @Transactional(readOnly = true)
     public boolean followsAnyone(UUID followerId) {
         return followRepository.existsByFollowerId(followerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Slice<UUID> getFollowerIds(UUID authorId, Pageable pageable) {
+        return followRepository.findFollowerIdsByFollowedId(authorId, pageable);
     }
 
     @Override
