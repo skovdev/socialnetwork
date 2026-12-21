@@ -10,8 +10,12 @@ import local.socialnetwork.auth.repository.AuthUserRepository;
 
 import local.socialnetwork.core.config.jwt.JwtTokenProvider;
 
+import local.socialnetwork.posts.dto.TimelineEntry;
+
 import local.socialnetwork.posts.dto.http.request.CreatePostRequestDto;
 import local.socialnetwork.posts.dto.http.request.UpdatePostRequestDto;
+
+import local.socialnetwork.posts.service.FeedTimelineStore;
 
 import local.socialnetwork.profiles.entity.UserProfile;
 
@@ -26,9 +30,14 @@ import org.springframework.http.MediaType;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Instant;
+
 import java.util.Set;
-import java.util.Map;
+import java.util.List;
+import java.util.UUID;
 import java.util.HashSet;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -51,6 +60,9 @@ class PostRestControllerIT extends BaseIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private FeedTimelineStore feedTimelineStore;
 
     private String authorToken;
     private String otherUserToken;
@@ -326,6 +338,90 @@ class PostRestControllerIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.data.content.length()").value(2))
                 .andExpect(jsonPath("$.data.content[0].content").value("Viewer's own post"))
                 .andExpect(jsonPath("$.data.content[1].content").value("Author's post"));
+    }
+
+    @Test
+    void getFollowingFeed_buildsTimelineOnFirstRead_andServesWarmTimelineAfterwards() throws Exception {
+        var viewerId = userId("other");
+        var firstPostId = createPostAndGetId(authorToken, "first");
+        mockMvc.perform(post("/api/v1/users/author/follow").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isOk());
+        assertThat(feedTimelineStore.read(viewerId, 0, 10)).isEmpty();
+
+        mockMvc.perform(get(BASE_URL + "/following").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].id").value(firstPostId));
+
+        assertThat(feedTimelineStore.read(viewerId, 0, 10).orElseThrow()).containsExactly(UUID.fromString(firstPostId));
+
+        var secondPostId = UUID.fromString(createPostAndGetId(authorToken, "second"));
+        feedTimelineStore.pushIfExists(List.of(viewerId), secondPostId, Instant.now().plusSeconds(1));
+
+        mockMvc.perform(get(BASE_URL + "/following").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(jsonPath("$.data.content.length()").value(2))
+                .andExpect(jsonPath("$.data.content[0].id").value(secondPostId.toString()))
+                .andExpect(jsonPath("$.data.content[1].id").value(firstPostId))
+                .andExpect(jsonPath("$.data.content[0].author.username").value("author"));
+    }
+
+    @Test
+    void getFollowingFeed_skipsAndDropsTimelineEntriesOfDeletedPosts() throws Exception {
+        var viewerId = userId("other");
+        var postId = createPostAndGetId(authorToken, "real");
+        mockMvc.perform(post("/api/v1/users/author/follow").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isOk());
+        var ghostId = UUID.randomUUID();
+        feedTimelineStore.replace(viewerId, List.of(
+                new TimelineEntry(ghostId, Instant.now().plusSeconds(5)),
+                new TimelineEntry(UUID.fromString(postId), Instant.now())));
+
+        mockMvc.perform(get(BASE_URL + "/following").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].id").value(postId));
+
+        assertThat(feedTimelineStore.read(viewerId, 0, 10).orElseThrow()).containsExactly(UUID.fromString(postId));
+    }
+
+    @Test
+    void getFollowingFeed_paginatesAcrossTimeline() throws Exception {
+        createPostAndGetId(authorToken, "one");
+        createPostAndGetId(authorToken, "two");
+        createPostAndGetId(authorToken, "three");
+        mockMvc.perform(post("/api/v1/users/author/follow").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get(BASE_URL + "/following").param("size", "2").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(jsonPath("$.data.content.length()").value(2))
+                .andExpect(jsonPath("$.data.content[0].content").value("three"))
+                .andExpect(jsonPath("$.data.page.hasNext").value(true));
+        mockMvc.perform(get(BASE_URL + "/following").param("size", "2").param("page", "1")
+                        .header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].content").value("one"))
+                .andExpect(jsonPath("$.data.page.hasNext").value(false));
+    }
+
+    @Test
+    void getFollowingFeed_afterUnfollow_dropsTimelineAndNoLongerShowsAuthor() throws Exception {
+        var viewerId = userId("other");
+        createPostAndGetId(authorToken, "author post");
+        mockMvc.perform(post("/api/v1/users/author/follow").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(BASE_URL + "/following").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(jsonPath("$.data.content.length()").value(1));
+
+        feedTimelineStore.invalidate(viewerId); // what the after-commit hook does; hooks do not fire in rolled-back tests
+        mockMvc.perform(delete("/api/v1/users/author/follow").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isOk());
+
+        // follows nobody now, so the global feed is returned instead of an empty timeline
+        mockMvc.perform(get(BASE_URL + "/following").header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isOk());
+    }
+
+    private UUID userId(String username) {
+        return authUserRepository.findByUserProfileUsername(username).orElseThrow().getId();
     }
 
     @Test

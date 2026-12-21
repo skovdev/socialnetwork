@@ -58,6 +58,10 @@ public interface PostService {
      * Returns a page of posts authored by {@code viewerId} or by users {@code viewerId} follows,
      * ordered from newest to oldest. Falls back to {@link #getFeed(Pageable)} when {@code viewerId}
      * follows nobody, so a new account is never shown an empty feed.
+     * <p>
+     * Served from the viewer's Redis timeline (filled when followed authors post) and hydrated from the post cache;
+     * a missing timeline is rebuilt from the database, which is also the fallback for pages deeper than the
+     * timeline cap and whenever Redis is unavailable.
      */
     Slice<PostResponse> getFollowingFeed(UUID viewerId, Pageable pageable);
 
