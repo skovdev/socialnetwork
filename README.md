@@ -212,6 +212,17 @@ spring.data.redis.port=6379
 
 `GET /posts/{id}` caches the post itself (id, author id, content, timestamps) in Redis for 10 minutes (`socialnetwork.cache.posts.ttl`) as typed JSON; author details and like data are composed fresh on every read, so profile or avatar changes are never stale. Entries are evicted on update or delete of the post. Redis failures are logged and fall through to the database.
 
+### Following feed timelines
+
+`GET /posts/following` is served from a per-user timeline in Redis (`timeline:{userId}`, a sorted set of post ids scored by creation time) instead of joining posts with the follow graph on every request. When a post is created or deleted, its id is pushed to (or removed from) the timelines of the author and their followers after the transaction commits, on a virtual thread (fan-out on write). Only timelines that already exist are written; a missing one (first visit, expired, or the user followed/unfollowed someone) is rebuilt from the database on the next read. Pages are hydrated from the post cache, so edits and profile changes are never stale, and ids of deleted posts are skipped and dropped. Pages deeper than the cap, and any Redis failure, fall back to the original SQL query.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `socialnetwork.feed.timeline.cap` | `800` | Max post ids kept per timeline |
+| `socialnetwork.feed.timeline.ttl` | `P7D` | Idle timeline retention (refreshed on read and push) |
+| `socialnetwork.feed.timeline.fanout-batch-size` | `500` | Followers written per batch during fan-out |
+| `socialnetwork.feed.timeline.fanout-async` | `true` | Run fan-out on a separate thread (tests set `false`) |
+
 ### Authenticated principal cache
 
 User lookups performed on each authenticated request are cached per instance for 30 seconds (`socialnetwork.security.principal-cache.ttl`).

@@ -9,6 +9,8 @@ import local.socialnetwork.follows.repository.FollowRepository;
 
 import local.socialnetwork.follows.service.impl.FollowServiceImpl;
 
+import local.socialnetwork.posts.service.FeedTimelineStore;
+
 import local.socialnetwork.profiles.dto.AuthorProfile;
 
 import local.socialnetwork.profiles.service.AuthorService;
@@ -56,6 +58,9 @@ class FollowServiceImplTest {
     @Mock
     private AuthorService authorService;
 
+    @Mock
+    private FeedTimelineStore feedTimelineStore;
+
     @InjectMocks
     private FollowServiceImpl followService;
 
@@ -84,6 +89,7 @@ class FollowServiceImplTest {
 
         assertThat(result.followerCount()).isEqualTo(1L);
         assertThat(result.followedByCurrentUser()).isTrue();
+        verify(feedTimelineStore).invalidate(followerId);
     }
 
     @Test
@@ -101,6 +107,7 @@ class FollowServiceImplTest {
 
         assertThat(result.followerCount()).isEqualTo(1L);
         verify(followRepository, never()).save(any());
+        verify(feedTimelineStore, never()).invalidate(any());
     }
 
     @Test
@@ -133,6 +140,7 @@ class FollowServiceImplTest {
         var result = followService.unfollow(followerId, "target");
 
         verify(followRepository).deleteByFollowerIdAndFollowedId(followerId, targetId);
+        verify(feedTimelineStore).invalidate(followerId);
         assertThat(result.followedByCurrentUser()).isFalse();
     }
 

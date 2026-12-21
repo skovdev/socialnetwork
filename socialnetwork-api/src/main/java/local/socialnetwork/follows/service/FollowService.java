@@ -5,6 +5,7 @@ import local.socialnetwork.follows.dto.http.response.FollowSummary;
 import local.socialnetwork.follows.dto.http.response.FollowUserResponse;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
@@ -63,4 +64,10 @@ public interface FollowService {
      * following feed and the global feed without loading the whole follow list.
      */
     boolean followsAnyone(UUID followerId);
+
+    /**
+     * Returns a page of the ids of the users following {@code authorId}, in a stable order, so the posts feature
+     * can fan a new post out to their timelines in batches without loading every follower at once.
+     */
+    Slice<UUID> getFollowerIds(UUID authorId, Pageable pageable);
 }
